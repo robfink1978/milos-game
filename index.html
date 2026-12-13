@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Milo's game</title>
+<meta name="claude:search" content="A playable chess variant on a 6 by 6 board with Archers, Swordsmen, a Dragon, a Crown and Soldiers, plus two walled Towers pieces can hide in. Play against a computer engine at three difficulty levels or against a friend on the same screen. Blue and white board in a wooden frame with round counters, like a home-made board game.">
+<meta name="theme-color" content="#14337a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14337a;--bg2:#0f285f;--ink:#f4f1ea;--mute:#bfc8e3;--tan:#d2ab80;--blk:#1c1916;--sq:#2d5fd3;--wood:#8b5a2f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Cinzel,Georgia,serif;line-height:1.05;margin:0}
+button,select{font:600 15px Inter,system-ui,sans-serif;min-height:44px;border-radius:10px;border:2px solid #ffffff30;background:#ffffff14;color:var(--ink);padding:0 14px;cursor:pointer}
+button:disabled,select:disabled{opacity:.45;cursor:default}
+button:hover,select:hover{background:#ffffff24}
+button:focus-visible,select:focus-visible{outline:3px solid var(--tan);outline-offset:2px}
+select option{color:#111;background:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{max-width:1240px;margin:0 auto;padding:28px 16px 8px}
+header h1{font-size:clamp(32px,6vw,52px);font-weight:900}
+header p{margin:6px 0 0;color:var(--mute)}
+</style>
+<header>
+<h1>Milo's game</h1>
+<p>A six-by-six battle of Archers, Swordsmen and Dragons. Take the enemy Crown to win.</p>
+</header>
+
+<style>
+.play{max-width:1240px;margin:0 auto;padding:12px 16px 32px;display:grid;grid-template-columns:minmax(0,640px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:860px){.play{grid-template-columns:minmax(0,1fr)}}
+.frame{background:linear-gradient(145deg,#a06a3a,#6f4422);padding:14px;border-radius:18px;box-shadow:0 18px 40px #0007,inset 0 2px 0 #ffffff30}
+#board{display:block;width:100%;height:auto;border-radius:6px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+#board .cell{cursor:pointer}
+.side{display:grid;gap:16px}
+.status{background:var(--bg2);border-radius:14px;padding:16px 18px;font-size:18px;font-weight:700;display:flex;gap:12px;align-items:center}
+.status .dot{width:22px;height:22px;border-radius:50%;flex:none;border:2px solid #fff6}
+.status.win{background:var(--tan);color:var(--blk)}
+.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.controls label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.controls .full{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap}
+.controls .full button{flex:1}
+#newg{background:var(--tan);color:var(--blk);border-color:var(--tan)}
+.log{background:var(--bg2);border-radius:14px;padding:14px 18px}
+.log h2{font-size:18px;margin-bottom:8px}
+.online{background:var(--bg2);border-radius:14px;padding:16px 18px}
+.online p{margin:0 0 8px}
+.online .big{width:100%;background:var(--tan);color:var(--blk);border-color:var(--tan)}
+.online .or{text-align:center;color:var(--mute);margin:12px 0 8px}
+.joinrow{display:flex;gap:10px;flex-wrap:wrap}
+.joinrow>*{flex:1}
+#codeIn{font:700 22px Inter,sans-serif;letter-spacing:.2em;text-transform:uppercase;text-align:center;min-height:48px;border-radius:10px;border:2px solid #ffffff40;background:#fff;color:#111;padding:0 10px}
+.code{font:900 44px Cinzel,Georgia,serif;letter-spacing:.15em;text-align:center;background:var(--tan);color:var(--blk);border-radius:12px;padding:8px 0;margin:4px 0 10px}
+.small{font-size:14px;color:var(--mute)}
+.err{color:#ffb4a8;margin:8px 0 0}
+.err:empty{display:none}
+#moves{margin:0;padding:0 0 0 2.2em;max-height:260px;overflow:auto;font-size:15px;color:var(--mute)}
+#moves li{padding:2px 0}
+#moves li b{color:var(--ink)}
+</style>
+<main class="play">
+<div class="frame"><svg id="board" viewBox="0 0 640 640" aria-label="Game board"></svg></div>
+<aside class="side">
+<div class="status" id="status"><span class="dot" id="sdot"></span><span id="stext"></span></div>
+<div class="controls">
+<label>Opponent<select id="mode"><option value="ai">Computer</option><option value="2p">Friend on this device</option><option value="net">Friend online</option></select></label>
+<label>You play<select id="side"><option value="0">Black (moves first)</option><option value="1">Tan</option></select></label>
+<label class="lv">Difficulty<select id="level"><option value="1">Beginner</option><option value="2" selected>Easy</option><option value="3">Medium</option><option value="4">Hard</option><option value="5">Expert</option></select></label>
+<div class="full"><button id="undo">Undo</button><button id="hint">Hint</button><button id="newg">New game</button></div>
+</div>
+<div class="online" id="online" hidden>
+<div id="netIdle">
+<button id="hostBtn" class="big">Start an online game</button>
+<p class="or">or join a friend's game</p>
+<form id="joinForm" class="joinrow"><input id="codeIn" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Game code"><button type="submit">Join</button></form>
+</div>
+<div id="netWait" hidden>
+<p>Tell your friend this code:</p>
+<div class="code" id="codeOut"></div>
+<p class="small" id="waitTxt">Waiting for your friend to join...</p>
+<button id="cancelBtn">Cancel</button>
+</div>
+<div id="netPlay" hidden>
+<p id="playTxt"></p>
+<div class="joinrow"><button id="rematchBtn">Rematch (swap colours)</button><button id="leaveBtn">Leave</button></div>
+</div>
+<p class="small err" id="netErr"></p>
+</div>
+<div class="log"><h2>Moves</h2><ol id="moves"></ol></div>
+</aside>
+</main>
+
+<style>
+.rules{background:#f4f1ea;color:#1c1916}
+.rules .in{max-width:1240px;margin:0 auto;padding:40px 16px 56px}
+.rules h2{font-size:clamp(28px,4vw,40px);margin-bottom:6px}
+.rules .lead{margin:0 0 24px;max-width:70ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.card{background:#fff;border-radius:14px;padding:16px;display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:start;box-shadow:0 2px 0 #0001}
+.card svg{width:64px;height:64px}
+.card h3{margin:0 0 4px;font:700 18px Inter,sans-serif}
+.card p{margin:0;font-size:15px}
+.extra{margin-top:24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.extra div{background:#fff;border-radius:14px;padding:16px 18px}
+.extra h3{margin:0 0 6px;font:700 18px Inter,sans-serif}
+.extra ul{margin:0;padding-left:1.2em}
+.extra li{margin:3px 0}
+footer{background:var(--bg2);color:var(--mute);text-align:center;padding:18px 16px;font-size:14px}
+</style>
+<section class="rules">
+<div class="in">
+<h2>How to play</h2>
+<p class="lead">Black moves first. Players take turns moving one piece. There is no check or checkmate: you win by <b>capturing the enemy Crown</b>. You are allowed to move your Crown into danger, but it would be foolish.</p>
+<div class="cards" id="cards"></div>
+<div class="extra">
+<div><h3>Towers</h3><ul>
+<li>The two L-shaped walls make Towers. Black's Tower is on C1 and Tan's is on D6, each just in front of its own team's pieces.</li>
+<li>Only the owning team can move into its Tower, and only one piece fits at a time.</li>
+<li>You can only get in or out through the two open sides: straight from the back, or diagonally from the open corner (B1 or B2 for C1, E6 or E5 for D6).</li>
+<li>Nothing passes through the walls: no moves, no captures and no Archer jumps.</li>
+<li>A piece in a Tower can still be captured through an open side. An enemy that captures it may stay in the Tower.</li>
+</ul></div>
+<div><h3>Capturing</h3><ul>
+<li>Swordsmen, the Dragon, the Crown and Generals capture by landing on an enemy piece.</li>
+<li>Soldiers capture one square diagonally forward, like chess pawns.</li>
+<li>Archers capture like draughts: they jump over a diagonally next-door enemy onto the empty square behind. Only one jump per turn, and capturing is never compulsory.</li>
+<li>If a player has no legal moves at all, they lose.</li>
+</ul></div>
+</div>
+</div>
+</section>
+<section class="parents"><div class="in">
+<h2>For parents</h2>
+<ul>
+<li>No accounts, no names, no chat and no messages: the only thing sent between players is which piece moved where.</li>
+<li>Nothing is stored online. Settings are kept only in this browser.</li>
+<li>Online games use a short code that a player shares with a friend. Anyone with the code can join that one game, so codes should only go to people your child knows.</li>
+<li>Online play connects the two devices directly, with the free PeerJS service used only to introduce them. As with any direct connection, each device can see the other's internet address. Playing the computer or a friend on the same device needs no connection at all.</li>
+</ul>
+</div></section>
+<style>.parents{background:#e8e2d6;color:#1c1916}.parents .in{max-width:1240px;margin:0 auto;padding:28px 16px 36px}.parents h2{font-size:28px;margin-bottom:10px}.parents ul{margin:0;padding-left:1.2em;max-width:80ch}.parents li{margin:4px 0}</style>
+<footer>Game invented by Milo. Board and engine built from his rules.</footer>
+
+<script src="peerjs.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const NAME={1:'Soldier',2:'Archer',3:'Swordsman',4:'Dragon',5:'Crown',6:'General'};
+const VAL={1:100,2:300,3:320,4:620,5:0,6:350};
+const DIAG=[[1,1],[1,-1],[-1,1],[-1,-1]],ORTH=[[1,0],[-1,0],[0,1],[0,-1]],ALL8=DIAG.concat(ORTH);
+const TOWERS={12:{owner:0,open:[[-1,0],[-1,1]]},23:{owner:1,open:[[1,0],[1,-1]]}};
+const BLOCKED=new Set(['13-18','18-13','17-22','22-17']);
+const WIN=100000,STOP={};
+const sqName=s=>String.fromCharCode(65+(s/6|0))+(s%6+1);
+const COLN=['Black','Tan'];
+
+function stepOK(from,dr,dc){
+  const r=(from/6|0)+dr,c=from%6+dc;
+  if(r<0||r>5||c<0||c>5)return -1;
+  const to=r*6+c;
+  if(BLOCKED.has(from+'-'+to))return -1;
+  const tf=TOWERS[from];
+  if(tf&&!tf.open.some(d=>d[0]===dr&&d[1]===dc))return -1;
+  const tt=TOWERS[to];
+  if(tt&&!tt.open.some(d=>d[0]===-dr&&d[1]===-dc))return -1;
+  return to;
+}
+function canLand(col,sq,cap){const t=TOWERS[sq];if(!t)return true;return t.owner===col||cap}
+
+function gen(b,col){
+  const ms=[];
+  for(let s=0;s<36;s++){
+    const p=b[s];if(!p||(p>>3)!==col)continue;const t=p&7;
+    if(t===1){
+      const f=col?-1:1;let to=stepOK(s,f,0);
+      if(to>=0&&!b[to]&&canLand(col,to,false))ms.push({f:s,t:to,x:-1});
+      for(const dc of[-1,1]){to=stepOK(s,f,dc);if(to>=0&&b[to]&&(b[to]>>3)!==col&&canLand(col,to,true))ms.push({f:s,t:to,x:to})}
+    }else if(t===2){
+      for(const[dr,dc]of DIAG){
+        const a=stepOK(s,dr,dc);if(a<0)continue;
+        if(!b[a]){
+          if(canLand(col,a,false))ms.push({f:s,t:a,x:-1});
+          const c2=stepOK(a,dr,dc);
+          if(c2>=0&&!b[c2]&&canLand(col,c2,false))ms.push({f:s,t:c2,x:-1});
+        }else if((b[a]>>3)!==col){
+          const c2=stepOK(a,dr,dc);
+          if(c2>=0&&!b[c2]&&canLand(col,c2,false))ms.push({f:s,t:c2,x:a});
+        }
+      }
+    }else{
+      const dirs=t===3?ORTH:ALL8,max=(t===5||t===6)?1:2;
+      for(const[dr,dc]of dirs){
+        let cur=s;
+        for(let k=0;k<max;k++){
+          const to=stepOK(cur,dr,dc);if(to<0)break;
+          if(!b[to]){if(!canLand(col,to,false))break;ms.push({f:s,t:to,x:-1});cur=to}
+          else{if((b[to]>>3)!==col&&canLand(col,to,true))ms.push({f:s,t:to,x:to});break}
+        }
+      }
+    }
+  }
+  return ms;
+}
+function make(b,m){
+  const nb=b.slice();let p=nb[m.f];const col=p>>3;
+  if(m.x>=0)nb[m.x]=0;nb[m.f]=0;
+  if((p&7)===1&&(m.t/6|0)===(col?0:5))p=(col<<3)|6;
+  nb[m.t]=p;return nb;
+}
+
+/* ---------- engine ---------- */
+let deadline=0,nodes=0;
+function evalB(b,col){
+  let s=0;
+  for(let i=0;i<36;i++){
+    const p=b[i];if(!p)continue;const t=p&7,c=p>>3,r=i/6|0,cc=i%6;
+    let v=VAL[t];
+    if(t===1)v+=14*(c?5-r:r);
+    else if(t!==5)v+=Math.round((5-Math.abs(r-2.5)-Math.abs(cc-2.5))*5);
+    if(TOWERS[i]&&TOWERS[i].owner===c)v+=15;
+    s+=c===col?v:-v;
+  }
+  return s;
+}
+function order(b,ms){
+  for(const m of ms){m.k=m.x>=0?1000+VAL[b[m.x]&7]*10+((b[m.x]&7)===5?1e6:0)-VAL[b[m.f]&7]:0;if((b[m.f]&7)===1&&((m.t/6|0)===0||(m.t/6|0)===5))m.k+=500}
+  ms.sort((a,c)=>c.k-a.k);
+}
+function search(b,col,depth,alpha,beta,ply){
+  if((++nodes&1023)===0&&deadline&&Date.now()>deadline)throw STOP;
+  const ms=gen(b,col);
+  if(!ms.length)return -WIN+ply;
+  for(const m of ms)if(m.x>=0&&(b[m.x]&7)===5)return WIN-ply;
+  if(depth<=0)return qs(b,col,alpha,beta,ply,0,ms);
+  order(b,ms);
+  let best=-Infinity;
+  for(const m of ms){
+    const s=-search(make(b,m),1-col,depth-1,-beta,-alpha,ply+1);
+    if(s>best)best=s;if(s>alpha)alpha=s;if(alpha>=beta)break;
+  }
+  return best;
+}
+function qs(b,col,alpha,beta,ply,qd,ms){
+  if(!ms){
+    if((++nodes&1023)===0&&deadline&&Date.now()>deadline)throw STOP;
+    ms=gen(b,col);if(!ms.length)return -WIN+ply;
+    for(const m of ms)if(m.x>=0&&(b[m.x]&7)===5)return WIN-ply;
+  }
+  const stand=evalB(b,col);
+  if(stand>=beta)return stand;if(stand>alpha)alpha=stand;
+  if(qd>=4)return stand;
+  const caps=ms.filter(m=>m.x>=0);order(b,caps);
+  for(const m of caps){
+    const s=-qs(make(b,m),1-col,-beta,-alpha,ply+1,qd+1);
+    if(s>=beta)return s;if(s>alpha)alpha=s;
+  }
+  return alpha;
+}
+function rootSearch(b,col,d,ms,full){
+  let alpha=-Infinity;const out=[];
+  for(const m of ms){
+    const s=-search(make(b,m),1-col,d-1,-Infinity,full?Infinity:-alpha,1);
+    out.push({m,s});if(s>alpha)alpha=s;
+  }
+  out.sort((a,c)=>c.s-a.s);return out;
+}
+function think(b,col,level){
+  const ms=gen(b,col);order(b,ms);
+  const rnd=a=>a[Math.random()*a.length|0];
+  const crownCap=ms.find(m=>m.x>=0&&(b[m.x]&7)===5);
+  if(level===1){
+    if(crownCap&&Math.random()<0.5)return crownCap;
+    const caps=ms.filter(m=>m.x>=0&&m!==crownCap);
+    if(caps.length&&Math.random()<0.4)return rnd(caps);
+    return rnd(ms);
+  }
+  if(level===2){
+    if(crownCap&&Math.random()<0.8)return crownCap;
+    const sc=ms.filter(m=>m!==crownCap).map(m=>({m,s:evalB(make(b,m),col)+(Math.random()*2-1)*220}));
+    sc.sort((a,c)=>c.s-a.s);return sc.length?sc[0].m:ms[0];
+  }
+  if(crownCap)return crownCap;
+  const cfg={3:{d:2,noise:90},4:{d:3,noise:30},5:{time:1400,noise:0}}[level];
+  let res;
+  if(cfg.time){
+    deadline=Date.now()+cfg.time;res=ms.map(m=>({m,s:0}));
+    for(let d=1;d<=16;d++){
+      try{res=rootSearch(b,col,d,res.map(x=>x.m),false)}catch(e){if(e!==STOP)throw e;break}
+      if(Math.abs(res[0].s)>WIN-200)break;
+    }
+    deadline=0;
+  }else{deadline=0;res=rootSearch(b,col,cfg.d,ms,true)}
+  if(cfg.noise){for(const x of res)if(Math.abs(x.s)<WIN-1000)x.s+=(Math.random()*2-1)*cfg.noise;res.sort((a,c)=>c.s-a.s)}
+  return res[0].m;
+}
+
+/* ---------- drawing ---------- */
+function sym(t,ink){
+  switch(t){
+    case 1:return `<circle cx="50" cy="50" r="12" fill="${ink}"/>`;
+    case 2:return `<g stroke="${ink}" stroke-width="7" stroke-linecap="round" fill="none"><path d="M30 70 L62 38"/><path d="M34 66 L21 64 M34 66 L36 79"/></g><path d="M76 24 L52 32 L68 48 Z" fill="${ink}"/>`;
+    case 3:return `<g transform="rotate(38 50 50)" fill="${ink}"><path d="M45 22 L50 12 L55 22 L55 58 L45 58 Z"/><rect x="34" y="58" width="32" height="7" rx="3"/><rect x="46" y="65" width="8" height="13" rx="2"/><circle cx="50" cy="82" r="5"/></g>`;
+    case 4:return `<path d="M50 16 C60 32 76 42 72 62 C69 76 59 82 50 82 C39 82 28 75 28 61 C28 50 35 44 38 34 C44 42 45 49 49 54 C53 42 46 30 50 16Z" fill="${ink}"/>`;
+    case 5:return `<path d="M24 68 L24 36 L37 50 L50 28 L63 50 L76 36 L76 68 Z" fill="${ink}"/>`;
+    case 6:return `<path d="M50 22 L57.6 41 L78 42 L62 55 L67.5 75 L50 64 L32.5 75 L38 55 L22 42 L42.4 41Z" fill="${ink}"/>`;
+  }
+}
+function oct(r){const p=[];for(let i=0;i<8;i++){const a=Math.PI/8+i*Math.PI/4;p.push((50+r*Math.cos(a)).toFixed(1)+','+(50+r*Math.sin(a)).toFixed(1))}return p.join(' ')}
+function token(p){
+  const t=p&7,c=p>>3,fill=c?'#d2ab80':'#1c1916',ink=c?'#1c1916':'#d2ab80',r=t===1?31:42;
+  const shape=t===1?`<polygon points="${oct(r)}"`:`<circle cx="50" cy="50" r="${r}"`;
+  return `<ellipse cx="52" cy="57" rx="${r}" ry="${r*0.9}" fill="#0005"/>${shape} fill="${fill}" stroke="${c?'#9c7752':'#000'}" stroke-width="3"/>${sym(t,ink)}`;
+}
+
+const M=40,S=100;
+let flipped=false;
+const X=c=>M+(flipped?5-c:c)*S, Y=r=>(flipped?r:5-r)*S;
+const PX=x=>M+(flipped?6-x:x)*S, PY=y=>(flipped?y:6-y)*S;
+
+/* ---------- game state ---------- */
+function start(){
+  const b=new Array(36).fill(0);
+  [2,3,5,4,3,2].forEach((t,c)=>b[c]=t);
+  [1,2,3,4].forEach(c=>{b[6+c]=1;b[24+c]=8|1});
+  [2,3,4,5,3,2].forEach((t,c)=>b[30+c]=8|t);
+  return b;
+}
+let st,thinking=false,aiTimer=0;
+let cfg={mode:'ai',side:0,level:2};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('milo-game-cfg')||'{}'))}catch(e){}
+
+function newGame(){
+  clearTimeout(aiTimer);thinking=false;
+  st={b:start(),turn:0,hist:[],last:null,sel:-1,legal:[],over:null,log:[]};
+  flipped=cfg.mode==='net'?net.my===1:(cfg.mode==='ai'&&+cfg.side===1);
+  render();maybeAI();
+}
+function humanTurn(){if(st.over||thinking)return false;if(cfg.mode==='2p')return true;if(cfg.mode==='net')return net.state==='playing'&&st.turn===net.my;return st.turn===+cfg.side}
+
+function doMove(m,remote){
+  if(cfg.mode==='net'&&!remote)send({k:'move',f:m.f,t:m.t,x:m.x});
+  const p=st.b[m.f],cap=m.x>=0?st.b[m.x]:0;
+  st.hist.push({b:st.b,turn:st.turn,last:st.last,log:st.log.slice(),over:st.over});
+  st.b=make(st.b,m);st.last=m;st.sel=-1;st.legal=[];st.hint=null;
+  const promo=(p&7)===1&&(st.b[m.t]&7)===6;
+  st.log.push({c:st.turn,txt:`${NAME[p&7]} ${sqName(m.f)} ${cap?'takes '+NAME[cap&7]+' on '+sqName(m.x)+(m.x!==m.t?', lands '+sqName(m.t):''):'to '+sqName(m.t)}${promo?', becomes a General':''}`});
+  if(cap&&(cap&7)===5)st.over={w:st.turn,why:`captured the ${COLN[1-st.turn]} Crown`};
+  st.turn=1-st.turn;
+  if(!st.over&&!gen(st.b,st.turn).length)st.over={w:1-st.turn,why:`${COLN[st.turn]} has no legal moves`};
+  render();maybeAI();
+}
+function maybeAI(){
+  if(cfg.mode!=='ai'||st.over||st.turn===+cfg.side)return;
+  thinking=true;render();
+  aiTimer=setTimeout(()=>{const m=think(st.b,st.turn,+cfg.level);thinking=false;doMove(m)},350);
+}
+function undo(){
+  if(thinking||!st.hist.length||cfg.mode==='net')return;
+  let h=st.hist.pop();
+  if(cfg.mode==='ai')while(h.turn!==+cfg.side&&st.hist.length)h=st.hist.pop();
+  if(cfg.mode==='ai'&&h.turn!==+cfg.side){newGame();return}
+  Object.assign(st,{b:h.b,turn:h.turn,last:h.last,log:h.log,over:h.over,sel:-1,legal:[],hint:null});
+  render();
+}
+
+function onCell(sq){
+  if(!humanTurn())return;
+  const mv=st.legal.find(m=>m.t===sq);
+  if(st.sel>=0&&mv){doMove(mv);return}
+  const p=st.b[sq];
+  if(p&&(p>>3)===st.turn&&sq!==st.sel){st.sel=sq;st.legal=gen(st.b,st.turn).filter(m=>m.f===sq)}
+  else{st.sel=-1;st.legal=[]}
+  render();
+}
+
+function render(){
+  const b=st.b;let h='';
+  for(let r=0;r<6;r++)for(let c=0;c<6;c++){
+    const sq=r*6+c,dark=(r+c)%2===0;
+    h+=`<rect class="cell" data-sq="${sq}" x="${X(c)}" y="${Y(r)}" width="${S}" height="${S}" fill="${dark?'#2d5fd3':'#f7f7f2'}"/>`;
+  }
+  if(st.last)for(const s of[st.last.f,st.last.t])h+=`<rect x="${X(s%6)}" y="${Y(s/6|0)}" width="${S}" height="${S}" fill="#ffd54a" opacity=".38" pointer-events="none"/>`;
+  if(st.hint)for(const s of[st.hint.f,st.hint.t])h+=`<rect x="${X(s%6)+4}" y="${Y(s/6|0)+4}" width="${S-8}" height="${S-8}" fill="#43d17a" opacity=".45" stroke="#1f9d55" stroke-width="5" rx="8" pointer-events="none"/>`;
+  if(st.sel>=0)h+=`<rect x="${X(st.sel%6)+3}" y="${Y(st.sel/6|0)+3}" width="${S-6}" height="${S-6}" fill="none" stroke="#ffb300" stroke-width="6" rx="6" pointer-events="none"/>`;
+  /* towers */
+  const wall=(x1,y1,x2,y2,col)=>`<line x1="${PX(x1)}" y1="${PY(y1)}" x2="${PX(x2)}" y2="${PY(y2)}" stroke="${col}" stroke-width="12" stroke-linecap="square"/>`;
+  h+=`<g pointer-events="none">`;
+  h+=`<rect x="${X(0)}" y="${Y(2)}" width="${S}" height="${S}" fill="#1c1916" opacity=".22"/><rect x="${X(5)}" y="${Y(3)}" width="${S}" height="${S}" fill="#d2ab80" opacity=".28"/>`;
+  h+=wall(0,3,1,3,'#1c1916')+wall(1,3,1,2,'#1c1916')+wall(5,3,5,4,'#b98d5e')+wall(5,3,6,3,'#b98d5e');
+  h+=`</g>`;
+  /* labels */
+  for(let r=0;r<6;r++)h+=`<text x="${M/2}" y="${Y(r)+S/2+7}" text-anchor="middle" fill="#f4f1ea" font-size="20" font-weight="700" font-family="Inter,sans-serif">${String.fromCharCode(65+r)}</text>`;
+  for(let c=0;c<6;c++)h+=`<text x="${X(c)+S/2}" y="${6*S+28}" text-anchor="middle" fill="#f4f1ea" font-size="20" font-weight="700" font-family="Inter,sans-serif">${c+1}</text>`;
+  /* pieces */
+  for(let s=0;s<36;s++)if(b[s])h+=`<g transform="translate(${X(s%6)},${Y(s/6|0)})" pointer-events="none">${token(b[s])}</g>`;
+  /* move hints */
+  for(const m of st.legal){
+    const cx=X(m.t%6)+S/2,cy=Y(m.t/6|0)+S/2;
+    if(m.x>=0&&m.x===m.t)h+=`<circle cx="${cx}" cy="${cy}" r="44" fill="none" stroke="#e53935" stroke-width="6" pointer-events="none"/>`;
+    else h+=`<circle cx="${cx}" cy="${cy}" r="14" fill="${m.x>=0?'#e53935':'#ffb300'}" opacity=".9" pointer-events="none"/>`;
+    if(m.x>=0&&m.x!==m.t){const jx=X(m.x%6)+S/2,jy=Y(m.x/6|0)+S/2;h+=`<path d="M${jx-18} ${jy-18}L${jx+18} ${jy+18}M${jx+18} ${jy-18}L${jx-18} ${jy+18}" stroke="#e53935" stroke-width="7" stroke-linecap="round" opacity=".85" pointer-events="none"/>`}
+  }
+  $('board').innerHTML=h;
+  /* status */
+  const sEl=$('status');sEl.classList.toggle('win',!!st.over);
+  let txt;
+  if(st.over){
+    const who=cfg.mode==='ai'?(st.over.w===+cfg.side?'You win!':'The computer wins.'):cfg.mode==='net'?(st.over.w===net.my?'You win!':'Your friend wins.'):COLN[st.over.w]+' wins!';
+    txt=`${who} ${COLN[st.over.w]} ${st.over.why}.`;$('sdot').style.background=st.over.w?'#d2ab80':'#1c1916';
+  }else{
+    $('sdot').style.background=st.turn?'#d2ab80':'#1c1916';
+    txt=cfg.mode==='net'?(net.state!=='playing'?'Start or join an online game':st.turn===net.my?`Your move (${COLN[st.turn]})`:`Waiting for your friend (${COLN[st.turn]})`):thinking?'The computer is thinking...':cfg.mode==='ai'?(st.turn===+cfg.side?`Your move (${COLN[st.turn]})`:`${COLN[st.turn]} to move`):`${COLN[st.turn]} to move`;
+  }
+  $('stext').textContent=txt;
+  const ol=$('moves');ol.innerHTML='';
+  st.log.forEach(e=>{const li=document.createElement('li');const bb=document.createElement('b');bb.textContent=COLN[e.c]+': ';li.append(bb,e.txt);ol.append(li)});
+  ol.scrollTop=ol.scrollHeight;
+  $('undo').disabled=thinking||!st.hist.length||cfg.mode==='net';$('hint').disabled=cfg.mode==='net';$('newg').disabled=cfg.mode==='net';$('side').disabled=cfg.mode==='2p'||(cfg.mode==='net'&&net.state!=='idle');
+}
+
+$('board').addEventListener('click',e=>{const c=e.target.closest('.cell');if(c)onCell(+c.dataset.sq)});
+function syncControls(){$('mode').value=cfg.mode;$('side').value=String(cfg.side);$('level').value=String(cfg.level);const ai=cfg.mode==='ai';$('side').disabled=cfg.mode==='2p';$('level').disabled=!ai;$('online').hidden=cfg.mode!=='net';renderNet()}
+function save(){try{localStorage.setItem('milo-game-cfg',JSON.stringify(cfg))}catch(e){}}
+$('mode').addEventListener('change',e=>{if(cfg.mode==='net')netReset();cfg.mode=e.target.value;save();syncControls();newGame()});
+$('side').addEventListener('change',e=>{cfg.side=+e.target.value;save();if(cfg.mode!=='net'||net.state==='idle')newGame()});
+$('level').addEventListener('change',e=>{cfg.level=+e.target.value;save()});
+$('undo').addEventListener('click',undo);
+$('hint').addEventListener('click',()=>{
+  if(!humanTurn()||cfg.mode==='net')return;
+  $('stext').textContent='Thinking of a good move...';
+  setTimeout(()=>{st.hint=think(st.b,st.turn,4);st.sel=-1;st.legal=[];render();$('stext').textContent='Hint: try the move shown in green.'},30);
+});
+$('newg').addEventListener('click',newGame);
+
+/* rules cards */
+const CARDS=[
+  [2,'Archer','Moves 1 or 2 squares diagonally in any direction. Captures like a draughts piece by jumping over a diagonally next-door enemy onto the empty square behind it. Can\'t jump its own pieces.'],
+  [3,'Swordsman','Moves 1 or 2 squares straight up, down, left or right, like a short rook. Captures by landing on an enemy. Blocked by anything in the way.'],
+  [4,'Dragon','Moves 1 or 2 squares in any of the eight directions, like a short queen. Captures by landing on an enemy.'],
+  [5,'Crown','The king. Moves 1 square in any direction. If it is captured, that side loses.'],
+  [1,'Soldier','Moves 1 square forward (never 2). Captures 1 square diagonally forward. Becomes a General on reaching the far row.'],
+  [6,'General','A promoted Soldier. Moves and captures 1 square in any direction, like the Crown, but losing it doesn\'t lose the game.']
+];
+$('cards').innerHTML=CARDS.map(([t,n,d])=>`<div class="card"><svg viewBox="0 0 100 100">${token(t)}</svg><div><h3>${n}</h3><p>${d}</p></div></div>`).join('');
+
+/* ---------- online play ---------- */
+let peer=null,conn=null;
+const net={state:'idle',code:'',my:0,host:false};
+const ALPH='ABCDEFGHJKMNPQRSTUVWXYZ23456789',PREFIX='milos-game-v1-';
+function mkCode(){const a=new Uint32Array(5);crypto.getRandomValues(a);return Array.from(a,v=>ALPH[v%ALPH.length]).join('')}
+function send(d){try{if(conn&&conn.open)conn.send(d)}catch(e){}}
+function netErr(t){$('netErr').textContent=t||''}
+function netReset(){
+  const c=conn,p=peer;conn=null;peer=null;
+  try{c&&c.close()}catch(e){}try{p&&p.destroy()}catch(e){}
+  net.state='idle';net.code='';renderNet();
+}
+function noPeer(){if(typeof Peer==='undefined'){netErr('Online play needs an internet connection. Check you are online and reload the page.');return true}return false}
+function host(){
+  if(noPeer())return;netReset();netErr('');
+  net.code=mkCode();net.state='hosting';net.host=true;net.my=+cfg.side;
+  const p=peer=new Peer(PREFIX+net.code,{debug:0});
+  p.on('open',()=>{if(peer===p)renderNet()});
+  p.on('connection',c=>{if(peer!==p)return;if(conn){c.close();return}conn=c;wire(c)});
+  p.on('error',e=>{if(peer!==p)return;if(e.type==='unavailable-id'){host();return}netFail(e)});
+  renderNet();
+}
+function join(code){
+  if(noPeer())return;
+  code=String(code).toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code.length!==5){netErr('Codes are 5 letters and numbers.');return}
+  netReset();netErr('');net.state='joining';net.code=code;net.host=false;
+  const p=peer=new Peer({debug:0});
+  p.on('open',()=>{if(peer!==p)return;const c=p.connect(PREFIX+code,{reliable:true});conn=c;wire(c)});
+  p.on('error',e=>{if(peer!==p)return;if(e.type==='peer-unavailable'){netReset();netErr('No game found with that code. Check it and try again.')}else netFail(e)});
+  renderNet();
+}
+function netFail(e){
+  const wasPlaying=net.state==='playing';netReset();
+  netErr(wasPlaying?'The connection was lost.':'Could not connect. Some networks (like school ones) block online games; try again at home.');
+  render();
+}
+function wire(c){
+  c.on('open',()=>{
+    if(conn!==c)return;
+    if(net.host){net.state='playing';newGame();send({k:'start',guest:1-net.my})}
+    renderNet();
+  });
+  c.on('data',d=>{if(conn===c)onData(d)});
+  c.on('close',()=>{if(conn!==c)return;const was=net.state==='playing';netReset();if(was)netErr('Your friend has left the game.');render()});
+  c.on('error',()=>{if(conn===c)netFail()});
+}
+function onData(d){
+  if(!d||typeof d!=='object')return;
+  if(d.k==='start'&&!net.host&&(d.guest===0||d.guest===1)){net.my=d.guest;net.state='playing';newGame();renderNet()}
+  else if(d.k==='move'&&net.state==='playing'){
+    if(st.over||st.turn===net.my)return;
+    const m=gen(st.b,st.turn).find(m=>m.f===d.f&&m.t===d.t&&m.x===d.x);
+    if(m)doMove(m,true);
+  }
+  else if(d.k==='rematch'&&net.host&&net.state==='playing')rematch();
+}
+function rematch(){
+  if(net.state!=='playing')return;
+  if(!net.host){send({k:'rematch'});return}
+  net.my=1-net.my;newGame();send({k:'start',guest:1-net.my});renderNet();
+}
+function renderNet(){
+  if(!$('netIdle'))return;
+  const s=net.state;
+  $('netIdle').hidden=s!=='idle';
+  $('netWait').hidden=!(s==='hosting'||s==='joining');
+  $('netPlay').hidden=s!=='playing';
+  $('codeOut').textContent=net.code;
+  if(s==='playing')$('side').value=String(net.my);
+  $('waitTxt').textContent=s==='joining'?'Connecting to your friend\'s game...':'Waiting for your friend to join...';
+  $('playTxt').textContent=s==='playing'?`Connected. You are ${COLN[net.my]}${net.my===0?' and move first':''}.`:'';
+}
+$('hostBtn').addEventListener('click',host);
+$('joinForm').addEventListener('submit',e=>{e.preventDefault();join($('codeIn').value)});
+$('cancelBtn').addEventListener('click',netReset);
+$('leaveBtn').addEventListener('click',()=>{netReset();newGame()});
+$('rematchBtn').addEventListener('click',rematch);
+
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+if(cfg.mode==='net')cfg.mode='ai';
+syncControls();newGame();
+}
+</script>
+</body>
+</html>
