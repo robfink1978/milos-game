@@ -88,7 +88,7 @@ header p{margin:6px 0 0;color:var(--mute)}
 <div class="controls">
 <label>Opponent<select id="mode"><option value="ai">Computer</option><option value="2p">Friend on this device</option><option value="net">Friend online</option></select></label>
 <label>You play<select id="side"><option value="0">Black (moves first)</option><option value="1">Tan</option></select></label>
-<label class="lv">Computer player<select id="level"><option value="1">Vivaan (Beginner)</option><option value="2" selected>Oscar (Easy)</option><option value="3">Henry (Medium)</option><option value="4">Rob (Hard)</option><option value="5">Milo (Expert)</option></select></label>
+<label class="lv">Computer player<select id="level"><option value="1">Vivaan (Beginner)</option><option value="2" selected>Oscar (Easy)</option><option value="6">Arthur (Medium-)</option><option value="3">Henry (Medium)</option><option value="4">Rob (Hard)</option><option value="5">Milo (Expert)</option></select></label>
 <div class="full"><button id="undo">Undo</button><button id="hint">Hint</button><button id="newg">New game</button></div>
 </div>
 <div class="online" id="online" hidden>
@@ -176,15 +176,15 @@ const BLOCKED=new Set();
 const WIN=100000,STOP={};
 const sqName=s=>String.fromCharCode(65+(s/6|0))+(s%6+1);
 const COLN=['Black','Tan'];
-const BOTS={1:'Vivaan',2:'Oscar',3:'Henry',4:'Rob',5:'Milo'};const bot=()=>BOTS[cfg.level]||'The computer';
-const EWIN={1:5,2:10,3:15,4:20,5:25},ELOSS={1:25,2:20,3:15,4:10,5:5},START_ELO=100,PK='milo-game-profiles',GK='milo-game-pending';
+const BOTS={1:'Vivaan',2:'Oscar',6:'Arthur',3:'Henry',4:'Rob',5:'Milo'};const bot=()=>BOTS[cfg.level]||'The computer';
+const EWIN={1:5,2:10,6:14,3:15,4:20,5:25},ELOSS={1:25,2:20,6:16,3:15,4:10,5:5},START_ELO=100,PK='milo-game-profiles',GK='milo-game-pending';
 let profs=[],active=null,game={},profNote='';
 function curP(){return profs.find(p=>p.id===active)||null}
 function loadP(){try{const d=JSON.parse(localStorage.getItem(PK)||'{}');profs=Array.isArray(d.list)?d.list.filter(p=>p&&typeof p.name==='string'&&typeof p.id==='string'):[];active=d.active||null}catch(e){profs=[]}if(!curP())active=profs[0]?profs[0].id:null}
 function saveP(){try{localStorage.setItem(PK,JSON.stringify({list:profs,active}))}catch(e){}}
 function setPending(on){try{on?localStorage.setItem(GK,JSON.stringify({pid:game.pid,pts:game.pts,lv:game.level})):localStorage.removeItem(GK)}catch(e){}}
 function applyResult(pid,delta,win){const p=profs.find(x=>x.id===pid);if(!p)return null;p.elo=Math.max(0,(+p.elo||0)+delta);if(win)p.w=(p.w||0)+1;else p.l=(p.l||0)+1;saveP();return p}
-function checkPending(){try{const g=JSON.parse(localStorage.getItem(GK)||'null');if(g&&[5,10,15,20,25].includes(g.pts)&&applyResult(g.pid,-g.pts,false))profNote=`Your last rated game was left unfinished, so it counted as a loss (\u2212${g.pts}).`}catch(e){}try{localStorage.removeItem(GK)}catch(e){}}
+function checkPending(){try{const g=JSON.parse(localStorage.getItem(GK)||'null');if(g&&[5,10,15,16,20,25].includes(g.pts)&&applyResult(g.pid,-g.pts,false))profNote=`Your last rated game was left unfinished, so it counted as a loss (\u2212${g.pts}).`}catch(e){}try{localStorage.removeItem(GK)}catch(e){}}
 function quitCheck(){if(game.rated&&game.moved&&!game.tainted&&!game.done&&st&&!st.over){applyResult(game.pid,-game.pts,false);setPending(false);profNote=`You left a rated game against ${BOTS[game.level]}, so it counted as a loss (\u2212${game.pts}).`}}
 function startRating(){const p=curP();game={rated:cfg.mode==='ai'&&!!p,pid:p&&p.id,win:EWIN[cfg.level]||0,pts:ELOSS[cfg.level]||0,level:+cfg.level,moved:false,tainted:false,done:false,delta:null}}
 function taint(){if(game.rated&&!game.tainted&&!game.done){game.tainted=true;setPending(false)}}
@@ -334,7 +334,7 @@ function think(b,col,level){
     sc.sort((a,c)=>c.s-a.s);return sc.length?sc[0].m:ms[0];
   }
   if(crownCap)return crownCap;
-  const cfg={3:{d:2,noise:90},4:{d:3,noise:30},5:{time:1400,noise:0}}[level];
+  const cfg={6:{d:1,noise:80},3:{d:2,noise:90},4:{d:3,noise:30},5:{time:1400,noise:0}}[level];
   let res;
   if(cfg.time){
     deadline=Date.now()+cfg.time;res=ms.map(m=>({m,s:0}));
