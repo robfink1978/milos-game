@@ -88,7 +88,7 @@ header p{margin:6px 0 0;color:var(--mute)}
 <div class="controls">
 <label>Opponent<select id="mode"><option value="ai">Computer</option><option value="2p">Friend on this device</option><option value="net">Friend online</option></select></label>
 <label>You play<select id="side"><option value="0">Black (moves first)</option><option value="1">Tan</option></select></label>
-<label class="lv">Computer player<select id="level"><option value="1">Vivaan (Beginner)</option><option value="2" selected>Oscar (Easy)</option><option value="6">Arthur (Medium-)</option><option value="3">Henry (Medium)</option><option value="4">Rob (Hard)</option><option value="5">Milo (Expert)</option></select></label>
+<label class="lv">Computer player<select id="level"><option value="1">Vivaan (Beginner)</option><option value="2" selected>Oscar (Easy)</option><option value="6">Arthur (Medium-)</option><option value="3">Henry (Medium)</option><option value="4">Rob (Hard)</option><option value="5">Milo (Expert)</option><option value="7">Gotham Milo (Insane)</option></select></label>
 <div class="full"><button id="undo">Undo</button><button id="hint">Hint</button><button id="newg">New game</button></div>
 </div>
 <div class="online" id="online" hidden>
@@ -176,8 +176,8 @@ const BLOCKED=new Set();
 const WIN=100000,STOP={};
 const sqName=s=>String.fromCharCode(65+(s/6|0))+(s%6+1);
 const COLN=['Black','Tan'];
-const BOTS={1:'Vivaan',2:'Oscar',6:'Arthur',3:'Henry',4:'Rob',5:'Milo'};const bot=()=>BOTS[cfg.level]||'The computer';
-const EWIN={1:5,2:10,6:14,3:15,4:20,5:25},ELOSS={1:25,2:20,6:16,3:15,4:10,5:5},START_ELO=100,PK='milo-game-profiles',GK='milo-game-pending';
+const BOTS={1:'Vivaan',2:'Oscar',6:'Arthur',3:'Henry',4:'Rob',5:'Milo',7:'Gotham Milo'};const bot=()=>BOTS[cfg.level]||'The computer';
+const EWIN={1:5,2:10,6:14,3:15,4:20,5:25,7:30},ELOSS={1:25,2:20,6:16,3:15,4:10,5:5,7:0},START_ELO=100,PK='milo-game-profiles',GK='milo-game-pending';
 let profs=[],active=null,game={},profNote='';
 function curP(){return profs.find(p=>p.id===active)||null}
 function loadP(){try{const d=JSON.parse(localStorage.getItem(PK)||'{}');profs=Array.isArray(d.list)?d.list.filter(p=>p&&typeof p.name==='string'&&typeof p.id==='string'):[];active=d.active||null}catch(e){profs=[]}if(!curP())active=profs[0]?profs[0].id:null}
@@ -334,6 +334,7 @@ function think(b,col,level){
     sc.sort((a,c)=>c.s-a.s);return sc.length?sc[0].m:ms[0];
   }
   if(crownCap)return crownCap;
+  if(level===7)return gthink(b,col,ms);
   const cfg={6:{d:1,noise:80},3:{d:2,noise:90},4:{d:3,noise:30},5:{time:1400,noise:0}}[level];
   let res;
   if(cfg.time){
@@ -346,6 +347,56 @@ function think(b,col,level){
   }else{deadline=0;res=rootSearch(b,col,cfg.d,ms,true)}
   if(cfg.noise){for(const x of res)if(Math.abs(x.s)<WIN-1000)x.s+=(Math.random()*2-1)*cfg.noise;res.sort((a,c)=>c.s-a.s)}
   return res[0].m;
+}
+
+/* ---------- Gotham Milo engine ---------- */
+const ZK=(()=>{let s=0x9e3779b9;const r=()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return s>>>0};const a=[];for(let i=0;i<1200;i++)a.push(r());return a})();
+function zh(b,col){let h1=col?0x5bd1e995:0,h2=col?0x1b873593:0;for(let i=0;i<36;i++){const p=b[i];if(p){const k=(p*36+i)*2;h1^=ZK[k];h2^=ZK[k+1]}}return [h1>>>0,h2>>>0]}
+let TT=new Map(),KILL=[],HIST=new Int32Array(1296),GTIME=2800;
+function gsearch(b,col,d,alpha,beta,ply){
+  if((++nodes&1023)===0&&deadline&&Date.now()>deadline)throw STOP;
+  const ms=gen(b,col);
+  if(!ms.length)return -WIN+ply;
+  for(const m of ms)if(m.x>=0&&(b[m.x]&7)===5)return WIN-ply;
+  if(d<=0)return qs(b,col,alpha,beta,ply,0,ms);
+  const [h1,h2]=zh(b,col),e=TT.get(h1),a0=alpha;let ttm=null;
+  if(e&&e.h2===h2){ttm=e.m;if(e.d>=d){let s=e.s;if(s>WIN-500)s-=ply;else if(s<-WIN+500)s+=ply;
+    if(e.f===0||(e.f===1&&s>=beta)||(e.f===2&&s<=alpha))return s}}
+  const k=KILL[ply]||[];
+  for(const m of ms){let sc=0;
+    if(ttm&&m.f===ttm[0]&&m.t===ttm[1]&&m.x===ttm[2])sc=1e7;
+    else if(m.x>=0)sc=1e6+VAL[b[m.x]&7]*10-VAL[b[m.f]&7];
+    else{if(k.some(q=>q[0]===m.f&&q[1]===m.t))sc=9e5;sc+=HIST[m.f*36+m.t]}
+    if((b[m.f]&7)===1&&((m.t/6|0)===0||(m.t/6|0)===5))sc+=5e5;m.k=sc}
+  ms.sort((a,c)=>c.k-a.k);
+  let best=-WIN-1,bm=null,first=true;
+  for(const m of ms){
+    const nb=make(b,m);let s;
+    if(first)s=-gsearch(nb,1-col,d-1,-beta,-alpha,ply+1);
+    else{s=-gsearch(nb,1-col,d-1,-alpha-1,-alpha,ply+1);if(s>alpha&&s<beta)s=-gsearch(nb,1-col,d-1,-beta,-alpha,ply+1)}
+    first=false;
+    if(s>best){best=s;bm=m}
+    if(s>alpha)alpha=s;
+    if(alpha>=beta){if(m.x<0){const kk=KILL[ply]||(KILL[ply]=[]);if(!kk.some(q=>q[0]===m.f&&q[1]===m.t)){kk.unshift([m.f,m.t]);kk.length=Math.min(kk.length,2)}HIST[m.f*36+m.t]+=d*d}break}
+  }
+  let ss=best;if(ss>WIN-500)ss+=ply;else if(ss<-WIN+500)ss-=ply;
+  if(TT.size>500000)TT.clear();
+  TT.set(h1,{h2,d,s:ss,f:best<=a0?2:best>=beta?1:0,m:bm?[bm.f,bm.t,bm.x]:null});
+  return best;
+}
+function gthink(b,col,ms){
+  deadline=Date.now()+GTIME;KILL=[];HIST=new Int32Array(1296);if(TT.size>300000)TT.clear();
+  let best=ms[0],bestS=-WIN;
+  for(let d=1;d<=40;d++){
+    try{
+      ms.sort((a,c)=>(c===best)-(a===best));
+      let alpha=-WIN-1,bm=null;
+      for(const m of ms){const s=-gsearch(make(b,m),1-col,d-1,-WIN-1,-alpha,1);if(s>alpha){alpha=s;bm=m}}
+      best=bm||best;bestS=alpha;
+    }catch(e){if(e!==STOP)throw e;break}
+    if(Math.abs(bestS)>WIN-200)break;
+  }
+  deadline=0;return best;
 }
 
 /* ---------- drawing ---------- */
