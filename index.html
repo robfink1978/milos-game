@@ -177,21 +177,21 @@ const WIN=100000,STOP={};
 const sqName=s=>String.fromCharCode(65+(s/6|0))+(s%6+1);
 const COLN=['Black','Tan'];
 const BOTS={1:'Vivaan',2:'Oscar',3:'Henry',4:'Rob',5:'Milo'};const bot=()=>BOTS[cfg.level]||'The computer';
-const PTS={1:2,2:4,3:6,4:8,5:10},START_ELO=100,PK='milo-game-profiles',GK='milo-game-pending';
+const EWIN={1:5,2:10,3:15,4:20,5:25},ELOSS={1:25,2:20,3:15,4:10,5:5},START_ELO=100,PK='milo-game-profiles',GK='milo-game-pending';
 let profs=[],active=null,game={},profNote='';
 function curP(){return profs.find(p=>p.id===active)||null}
 function loadP(){try{const d=JSON.parse(localStorage.getItem(PK)||'{}');profs=Array.isArray(d.list)?d.list.filter(p=>p&&typeof p.name==='string'&&typeof p.id==='string'):[];active=d.active||null}catch(e){profs=[]}if(!curP())active=profs[0]?profs[0].id:null}
 function saveP(){try{localStorage.setItem(PK,JSON.stringify({list:profs,active}))}catch(e){}}
 function setPending(on){try{on?localStorage.setItem(GK,JSON.stringify({pid:game.pid,pts:game.pts,lv:game.level})):localStorage.removeItem(GK)}catch(e){}}
 function applyResult(pid,delta,win){const p=profs.find(x=>x.id===pid);if(!p)return null;p.elo=Math.max(0,(+p.elo||0)+delta);if(win)p.w=(p.w||0)+1;else p.l=(p.l||0)+1;saveP();return p}
-function checkPending(){try{const g=JSON.parse(localStorage.getItem(GK)||'null');if(g&&[2,4,6,8,10].includes(g.pts)&&applyResult(g.pid,-g.pts,false))profNote=`Your last rated game was left unfinished, so it counted as a loss (\u2212${g.pts}).`}catch(e){}try{localStorage.removeItem(GK)}catch(e){}}
+function checkPending(){try{const g=JSON.parse(localStorage.getItem(GK)||'null');if(g&&[5,10,15,20,25].includes(g.pts)&&applyResult(g.pid,-g.pts,false))profNote=`Your last rated game was left unfinished, so it counted as a loss (\u2212${g.pts}).`}catch(e){}try{localStorage.removeItem(GK)}catch(e){}}
 function quitCheck(){if(game.rated&&game.moved&&!game.tainted&&!game.done&&st&&!st.over){applyResult(game.pid,-game.pts,false);setPending(false);profNote=`You left a rated game against ${BOTS[game.level]}, so it counted as a loss (\u2212${game.pts}).`}}
-function startRating(){const p=curP();game={rated:cfg.mode==='ai'&&!!p,pid:p&&p.id,pts:PTS[cfg.level]||0,level:+cfg.level,moved:false,tainted:false,done:false,delta:null}}
+function startRating(){const p=curP();game={rated:cfg.mode==='ai'&&!!p,pid:p&&p.id,win:EWIN[cfg.level]||0,pts:ELOSS[cfg.level]||0,level:+cfg.level,moved:false,tainted:false,done:false,delta:null}}
 function taint(){if(game.rated&&!game.tainted&&!game.done){game.tainted=true;setPending(false)}}
 function afterMove(mover){
   if(!game.rated||game.tainted||game.done)return;
   if(mover===+cfg.side&&!game.moved){game.moved=true;setPending(true)}
-  if(st.over&&game.moved){const win=st.over.w===+cfg.side;game.delta=win?game.pts:-game.pts;applyResult(game.pid,game.delta,win);game.done=true;setPending(false)}
+  if(st.over&&game.moved){const win=st.over.w===+cfg.side;game.delta=win?game.win:-game.pts;applyResult(game.pid,game.delta,win);game.done=true;setPending(false)}
 }
 function renderProf(){
   const sel=$('pSel');sel.innerHTML='';
@@ -204,7 +204,7 @@ function renderProf(){
   else if(!p)r='Make a player to earn Elo against the bots.';
   else if(game.delta!=null)r=`${game.delta>0?'You won':'You lost'}: ${game.delta>0?'+':'\u2212'}${Math.abs(game.delta)} Elo. ${p.name} is now on ${p.elo}.`;
   else if(game.tainted)r='This game is unrated because Undo or Hint was used.';
-  else r=`Rated game against ${BOTS[game.level]}: win +${game.pts}, lose \u2212${game.pts}. Quitting counts as a loss. Using Undo or Hint makes it unrated.`;
+  else r=`Rated game against ${BOTS[game.level]}: win +${game.win}, lose \u2212${game.pts}. Quitting counts as a loss. Using Undo or Hint makes it unrated.`;
   $('rated').textContent=(profNote?profNote+' ':'')+r;
 }
 
