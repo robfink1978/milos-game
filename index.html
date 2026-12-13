@@ -15,6 +15,7 @@
 <style>
 :root{color-scheme:dark;--bg:#14337a;--bg2:#0f285f;--ink:#f4f1ea;--mute:#bfc8e3;--tan:#d2ab80;--blk:#1c1916;--sq:#2d5fd3;--wood:#8b5a2f}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:Cinzel,Georgia,serif;line-height:1.05;margin:0}
 button,select{font:600 15px Inter,system-ui,sans-serif;min-height:44px;border-radius:10px;border:2px solid #ffffff30;background:#ffffff14;color:var(--ink);padding:0 14px;cursor:pointer}
@@ -53,6 +54,12 @@ header p{margin:6px 0 0;color:var(--mute)}
 #newg{background:var(--tan);color:var(--blk);border-color:var(--tan)}
 .log{background:var(--bg2);border-radius:14px;padding:14px 18px}
 .log h2{font-size:18px;margin-bottom:8px}
+.prof{background:var(--bg2);border-radius:14px;padding:14px 18px;display:grid;gap:10px}
+.profrow{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.profrow label{flex:1 1 140px;display:grid;gap:4px;font-size:13px;color:var(--mute)}
+.pstats{font-weight:700;font-size:18px}.pstats:empty{display:none}
+.prof .small{margin:0}
+#pName{font:600 17px Inter,sans-serif;min-height:46px;border-radius:10px;border:2px solid #ffffff40;background:#fff;color:#111;padding:0 10px}
 .online{background:var(--bg2);border-radius:14px;padding:16px 18px}
 .online p{margin:0 0 8px}
 .online .big{width:100%;background:var(--tan);color:var(--blk);border-color:var(--tan)}
@@ -71,6 +78,12 @@ header p{margin:6px 0 0;color:var(--mute)}
 <main class="play">
 <div class="frame"><svg id="board" viewBox="0 0 640 640" aria-label="Game board"></svg></div>
 <aside class="side">
+<div class="prof">
+<div class="profrow"><label>Player<select id="pSel"></select></label><button id="pNew">New player</button><button id="pDel">Delete</button></div>
+<form id="pForm" class="joinrow" hidden><input id="pName" maxlength="16" placeholder="Nickname" autocomplete="off" aria-label="Nickname"><button type="submit">Create</button><button type="button" id="pCancel">Cancel</button></form>
+<div class="pstats" id="pStats"></div>
+<p class="small" id="rated"></p>
+</div>
 <div class="status" id="status"><span class="dot" id="sdot"></span><span id="stext"></span></div>
 <div class="controls">
 <label>Opponent<select id="mode"><option value="ai">Computer</option><option value="2p">Friend on this device</option><option value="net">Friend online</option></select></label>
@@ -143,7 +156,7 @@ footer{background:var(--bg2);color:var(--mute);text-align:center;padding:18px 16
 <h2>For parents</h2>
 <ul>
 <li>No accounts, no names, no chat and no messages: the only thing sent between players is which piece moved where.</li>
-<li>Nothing is stored online. Settings are kept only in this browser.</li>
+<li>Nothing is stored online. Player profiles, Elo scores and settings are kept only in this browser on this device.</li>
 <li>Online games use a short code that a player shares with a friend. Anyone with the code can join that one game, so codes should only go to people your child knows.</li>
 <li>Online play connects the two devices directly, with the free PeerJS service used only to introduce them. As with any direct connection, each device can see the other's internet address. Playing the computer or a friend on the same device needs no connection at all.</li>
 </ul>
@@ -164,6 +177,36 @@ const WIN=100000,STOP={};
 const sqName=s=>String.fromCharCode(65+(s/6|0))+(s%6+1);
 const COLN=['Black','Tan'];
 const BOTS={1:'Vivaan',2:'Oscar',3:'Henry',4:'Rob',5:'Milo'};const bot=()=>BOTS[cfg.level]||'The computer';
+const PTS={1:2,2:4,3:6,4:8,5:10},START_ELO=100,PK='milo-game-profiles',GK='milo-game-pending';
+let profs=[],active=null,game={},profNote='';
+function curP(){return profs.find(p=>p.id===active)||null}
+function loadP(){try{const d=JSON.parse(localStorage.getItem(PK)||'{}');profs=Array.isArray(d.list)?d.list.filter(p=>p&&typeof p.name==='string'&&typeof p.id==='string'):[];active=d.active||null}catch(e){profs=[]}if(!curP())active=profs[0]?profs[0].id:null}
+function saveP(){try{localStorage.setItem(PK,JSON.stringify({list:profs,active}))}catch(e){}}
+function setPending(on){try{on?localStorage.setItem(GK,JSON.stringify({pid:game.pid,pts:game.pts,lv:game.level})):localStorage.removeItem(GK)}catch(e){}}
+function applyResult(pid,delta,win){const p=profs.find(x=>x.id===pid);if(!p)return null;p.elo=Math.max(0,(+p.elo||0)+delta);if(win)p.w=(p.w||0)+1;else p.l=(p.l||0)+1;saveP();return p}
+function checkPending(){try{const g=JSON.parse(localStorage.getItem(GK)||'null');if(g&&[2,4,6,8,10].includes(g.pts)&&applyResult(g.pid,-g.pts,false))profNote=`Your last rated game was left unfinished, so it counted as a loss (\u2212${g.pts}).`}catch(e){}try{localStorage.removeItem(GK)}catch(e){}}
+function quitCheck(){if(game.rated&&game.moved&&!game.tainted&&!game.done&&st&&!st.over){applyResult(game.pid,-game.pts,false);setPending(false);profNote=`You left a rated game against ${BOTS[game.level]}, so it counted as a loss (\u2212${game.pts}).`}}
+function startRating(){const p=curP();game={rated:cfg.mode==='ai'&&!!p,pid:p&&p.id,pts:PTS[cfg.level]||0,level:+cfg.level,moved:false,tainted:false,done:false,delta:null}}
+function taint(){if(game.rated&&!game.tainted&&!game.done){game.tainted=true;setPending(false)}}
+function afterMove(mover){
+  if(!game.rated||game.tainted||game.done)return;
+  if(mover===+cfg.side&&!game.moved){game.moved=true;setPending(true)}
+  if(st.over&&game.moved){const win=st.over.w===+cfg.side;game.delta=win?game.pts:-game.pts;applyResult(game.pid,game.delta,win);game.done=true;setPending(false)}
+}
+function renderProf(){
+  const sel=$('pSel');sel.innerHTML='';
+  if(!profs.length){const o=document.createElement('option');o.value='';o.textContent='No players yet';sel.append(o)}
+  for(const p of profs){const o=document.createElement('option');o.value=p.id;o.textContent=`${p.name} (${p.elo})`;sel.append(o)}
+  sel.value=active||'';sel.disabled=!profs.length;$('pDel').disabled=!profs.length;
+  const p=curP();$('pStats').textContent=p?`${p.name}: Elo ${p.elo} \u00b7 ${p.w||0} won \u00b7 ${p.l||0} lost`:'';
+  let r;
+  if(cfg.mode!=='ai')r='Elo only counts in games against the bots.';
+  else if(!p)r='Make a player to earn Elo against the bots.';
+  else if(game.delta!=null)r=`${game.delta>0?'You won':'You lost'}: ${game.delta>0?'+':'\u2212'}${Math.abs(game.delta)} Elo. ${p.name} is now on ${p.elo}.`;
+  else if(game.tainted)r='This game is unrated because Undo or Hint was used.';
+  else r=`Rated game against ${BOTS[game.level]}: win +${game.pts}, lose \u2212${game.pts}. Quitting counts as a loss. Using Undo or Hint makes it unrated.`;
+  $('rated').textContent=(profNote?profNote+' ':'')+r;
+}
 
 function stepOK(from,dr,dc){
   const r=(from/6|0)+dr,c=from%6+dc;
@@ -342,6 +385,7 @@ try{Object.assign(cfg,JSON.parse(localStorage.getItem('milo-game-cfg')||'{}'))}c
 
 function newGame(){
   clearTimeout(aiTimer);thinking=false;
+  profNote='';quitCheck();startRating();
   st={b:start(),turn:0,hist:[],last:null,sel:-1,legal:[],over:null,log:[]};
   flipped=cfg.mode==='net'?net.my===1:(cfg.mode==='ai'&&+cfg.side===1);
   render();maybeAI();
@@ -349,6 +393,7 @@ function newGame(){
 function humanTurn(){if(st.over||thinking)return false;if(cfg.mode==='2p')return true;if(cfg.mode==='net')return net.state==='playing'&&st.turn===net.my;return st.turn===+cfg.side}
 
 function doMove(m,remote){
+  const mover=st.turn;
   if(cfg.mode==='net'&&!remote)send({k:'move',f:m.f,t:m.t,x:m.x});
   const p=st.b[m.f],cap=m.x>=0?st.b[m.x]:0;
   st.hist.push({b:st.b,turn:st.turn,last:st.last,log:st.log.slice(),over:st.over});
@@ -358,6 +403,7 @@ function doMove(m,remote){
   if(cap&&(cap&7)===5)st.over={w:st.turn,why:`captured the ${COLN[1-st.turn]} Crown`};
   st.turn=1-st.turn;
   if(!st.over&&!gen(st.b,st.turn).length)st.over={w:1-st.turn,why:`${COLN[st.turn]} has no legal moves`};
+  afterMove(mover);
   render();maybeAI();
 }
 function maybeAI(){
@@ -367,6 +413,7 @@ function maybeAI(){
 }
 function undo(){
   if(thinking||!st.hist.length||cfg.mode==='net')return;
+  taint();
   let h=st.hist.pop();
   if(cfg.mode==='ai')while(h.turn!==+cfg.side&&st.hist.length)h=st.hist.pop();
   if(cfg.mode==='ai'&&h.turn!==+cfg.side){newGame();return}
@@ -422,7 +469,7 @@ function render(){
     $('sdot').style.background=st.turn?'#d2ab80':'#1c1916';
     txt=cfg.mode==='net'?(net.state!=='playing'?'Start or join an online game':st.turn===net.my?`Your move (${COLN[st.turn]})`:`Waiting for your friend (${COLN[st.turn]})`):thinking?bot()+' is thinking...':cfg.mode==='ai'?(st.turn===+cfg.side?`Your move (${COLN[st.turn]})`:`${COLN[st.turn]} to move`):`${COLN[st.turn]} to move`;
   }
-  $('stext').textContent=txt;
+  $('stext').textContent=txt;renderProf();
   const ol=$('moves');ol.innerHTML='';
   st.log.forEach(e=>{const li=document.createElement('li');const bb=document.createElement('b');bb.textContent=COLN[e.c]+': ';li.append(bb,e.txt);ol.append(li)});
   ol.scrollTop=ol.scrollHeight;
@@ -434,12 +481,12 @@ function syncControls(){$('mode').value=cfg.mode;$('side').value=String(cfg.side
 function save(){try{localStorage.setItem('milo-game-cfg',JSON.stringify(cfg))}catch(e){}}
 $('mode').addEventListener('change',e=>{if(cfg.mode==='net')netReset();cfg.mode=e.target.value;save();syncControls();newGame()});
 $('side').addEventListener('change',e=>{cfg.side=+e.target.value;save();if(cfg.mode!=='net'||net.state==='idle')newGame()});
-$('level').addEventListener('change',e=>{cfg.level=+e.target.value;save()});
+$('level').addEventListener('change',e=>{cfg.level=+e.target.value;save();newGame()});
 $('undo').addEventListener('click',undo);
 $('hint').addEventListener('click',()=>{
   if(!humanTurn()||cfg.mode==='net')return;
   $('stext').textContent='Thinking of a good move...';
-  setTimeout(()=>{st.hint=think(st.b,st.turn,4);st.sel=-1;st.legal=[];render();$('stext').textContent='Hint: try the move shown in green.'},30);
+  taint();setTimeout(()=>{st.hint=think(st.b,st.turn,4);st.sel=-1;st.legal=[];render();$('stext').textContent='Hint: try the move shown in green.'},30);
 });
 $('newg').addEventListener('click',newGame);
 
@@ -535,8 +582,15 @@ $('rematchBtn').addEventListener('click',rematch);
 
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 
+$('pSel').addEventListener('change',e=>{active=e.target.value;saveP();newGame()});
+$('pNew').addEventListener('click',()=>{$('pForm').hidden=false;$('pName').value='';$('pName').focus()});
+$('pCancel').addEventListener('click',()=>{$('pForm').hidden=true});
+$('pForm').addEventListener('submit',e=>{e.preventDefault();const n=$('pName').value.trim().slice(0,16);if(!n)return;const p={id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:n,elo:START_ELO,w:0,l:0};profs.push(p);active=p.id;saveP();$('pForm').hidden=true;newGame()});
+let delArm=0;
+$('pDel').addEventListener('click',()=>{const p=curP(),b=$('pDel');if(!p)return;if(Date.now()-delArm>3000){delArm=Date.now();b.textContent='Tap again to delete';setTimeout(()=>{b.textContent='Delete'},3000);return}delArm=0;b.textContent='Delete';if(game.pid===p.id)game.rated=false;profs=profs.filter(x=>x!==p);active=profs[0]?profs[0].id:null;saveP();newGame()});
+loadP();
 if(cfg.mode==='net')cfg.mode='ai';
-syncControls();newGame();
+syncControls();newGame();checkPending();render();
 }
 </script>
 </body>
