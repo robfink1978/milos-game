@@ -159,7 +159,7 @@ const NAME={1:'Soldier',2:'Archer',3:'Swordsman',4:'Dragon',5:'Crown',6:'General
 const VAL={1:100,2:300,3:320,4:620,5:0,6:350};
 const DIAG=[[1,1],[1,-1],[-1,1],[-1,-1]],ORTH=[[1,0],[-1,0],[0,1],[0,-1]],ALL8=DIAG.concat(ORTH);
 const TOWERS={12:{owner:0,open:[[-1,0],[-1,1]]},23:{owner:1,open:[[1,0],[1,-1]]}};
-const BLOCKED=new Set(['13-18','18-13','17-22','22-17']);
+const BLOCKED=new Set();
 const WIN=100000,STOP={};
 const sqName=s=>String.fromCharCode(65+(s/6|0))+(s%6+1);
 const COLN=['Black','Tan'];
