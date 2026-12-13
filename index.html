@@ -75,7 +75,7 @@ header p{margin:6px 0 0;color:var(--mute)}
 <div class="controls">
 <label>Opponent<select id="mode"><option value="ai">Computer</option><option value="2p">Friend on this device</option><option value="net">Friend online</option></select></label>
 <label>You play<select id="side"><option value="0">Black (moves first)</option><option value="1">Tan</option></select></label>
-<label class="lv">Difficulty<select id="level"><option value="1">Beginner</option><option value="2" selected>Easy</option><option value="3">Medium</option><option value="4">Hard</option><option value="5">Expert</option></select></label>
+<label class="lv">Computer player<select id="level"><option value="1">Vivaan (Beginner)</option><option value="2" selected>Oscar (Easy)</option><option value="3">Henry (Medium)</option><option value="4">Rob (Hard)</option><option value="5">Milo (Expert)</option></select></label>
 <div class="full"><button id="undo">Undo</button><button id="hint">Hint</button><button id="newg">New game</button></div>
 </div>
 <div class="online" id="online" hidden>
@@ -163,6 +163,7 @@ const BLOCKED=new Set();
 const WIN=100000,STOP={};
 const sqName=s=>String.fromCharCode(65+(s/6|0))+(s%6+1);
 const COLN=['Black','Tan'];
+const BOTS={1:'Vivaan',2:'Oscar',3:'Henry',4:'Rob',5:'Milo'};const bot=()=>BOTS[cfg.level]||'The computer';
 
 function stepOK(from,dr,dc){
   const r=(from/6|0)+dr,c=from%6+dc;
@@ -415,11 +416,11 @@ function render(){
   const sEl=$('status');sEl.classList.toggle('win',!!st.over);
   let txt;
   if(st.over){
-    const who=cfg.mode==='ai'?(st.over.w===+cfg.side?'You win!':'The computer wins.'):cfg.mode==='net'?(st.over.w===net.my?'You win!':'Your friend wins.'):COLN[st.over.w]+' wins!';
+    const who=cfg.mode==='ai'?(st.over.w===+cfg.side?'You win!':bot()+' wins.'):cfg.mode==='net'?(st.over.w===net.my?'You win!':'Your friend wins.'):COLN[st.over.w]+' wins!';
     txt=`${who} ${COLN[st.over.w]} ${st.over.why}.`;$('sdot').style.background=st.over.w?'#d2ab80':'#1c1916';
   }else{
     $('sdot').style.background=st.turn?'#d2ab80':'#1c1916';
-    txt=cfg.mode==='net'?(net.state!=='playing'?'Start or join an online game':st.turn===net.my?`Your move (${COLN[st.turn]})`:`Waiting for your friend (${COLN[st.turn]})`):thinking?'The computer is thinking...':cfg.mode==='ai'?(st.turn===+cfg.side?`Your move (${COLN[st.turn]})`:`${COLN[st.turn]} to move`):`${COLN[st.turn]} to move`;
+    txt=cfg.mode==='net'?(net.state!=='playing'?'Start or join an online game':st.turn===net.my?`Your move (${COLN[st.turn]})`:`Waiting for your friend (${COLN[st.turn]})`):thinking?bot()+' is thinking...':cfg.mode==='ai'?(st.turn===+cfg.side?`Your move (${COLN[st.turn]})`:`${COLN[st.turn]} to move`):`${COLN[st.turn]} to move`;
   }
   $('stext').textContent=txt;
   const ol=$('moves');ol.innerHTML='';
