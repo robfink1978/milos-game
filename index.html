@@ -44,6 +44,12 @@ header p{margin:6px 0 0;color:var(--mute)}
 #board{display:block;width:100%;height:auto;border-radius:6px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 #board .cell{cursor:pointer}
 .side{display:grid;gap:16px}
+.coach{background:var(--bg2);border-radius:14px;padding:12px 16px;display:flex;gap:12px;align-items:center}
+.coach svg{width:44px;height:44px;flex:none}
+.coach .tag{display:inline-block;font-weight:800;font-size:15px;padding:3px 10px;border-radius:99px;color:#fff}
+.coach p{margin:4px 0 0;font-size:15px}
+.tog{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;font-size:15px!important;color:var(--ink)!important;min-height:44px}
+.tog input{width:22px;height:22px;accent-color:#d2ab80}
 .status{background:var(--bg2);border-radius:14px;padding:16px 18px;font-size:18px;font-weight:700;display:flex;gap:12px;align-items:center}
 .status .dot{width:22px;height:22px;border-radius:50%;flex:none;border:2px solid #fff6}
 .status.win{background:var(--tan);color:var(--blk)}
@@ -85,10 +91,12 @@ header p{margin:6px 0 0;color:var(--mute)}
 <p class="small" id="rated"></p>
 </div>
 <div class="status" id="status"><span class="dot" id="sdot"></span><span id="stext"></span></div>
+<div class="coach" id="coach" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><line x1="24" y1="4" x2="24" y2="11" stroke="#d2ab80" stroke-width="3"/><circle cx="24" cy="4" r="3.5" fill="#d2ab80"/><rect x="8" y="11" width="32" height="26" rx="8" fill="#d2ab80"/><circle cx="18" cy="23" r="4" fill="#1c1916"/><circle cx="30" cy="23" r="4" fill="#1c1916"/><rect x="17" y="30" width="14" height="3" rx="1.5" fill="#1c1916"/><rect x="14" y="39" width="20" height="6" rx="3" fill="#d2ab80"/></svg><div><span class="tag" id="coachTag"></span><p id="coachTxt"></p></div></div>
 <div class="controls">
 <label>Opponent<select id="mode"><option value="ai">Computer</option><option value="2p">Friend on this device</option><option value="net">Friend online</option></select></label>
 <label>You play<select id="side"><option value="0">Black (moves first)</option><option value="1">Tan</option></select></label>
 <label class="lv">Computer player<select id="level"><option value="1">Vivaan (Beginner)</option><option value="2" selected>Oscar (Easy)</option><option value="8">Hal (Easy+)</option><option value="6">Arthur (Medium-)</option><option value="3">Henry (Medium)</option><option value="4">Rob (Hard)</option><option value="5">Milo (Expert)</option><option value="7">Gotham Milo (Insane)</option><option value="9">Napoleon (Grandmaster)</option></select></label>
+<label class="tog"><input type="checkbox" id="coachOn"> Move coach</label>
 <div class="full"><button id="undo">Undo</button><button id="hint">Hint</button><button id="newg">New game</button></div>
 </div>
 <div class="online" id="online" hidden>
@@ -400,6 +408,42 @@ function gthink(b,col,ms,nap){
   deadline=0;return best;
 }
 
+/* ---------- move coach ---------- */
+const CL={brilliant:['Brilliant!','#16b3a5'],great:['Great move!','#3f82ff'],best:['Best move','#5cb85c'],good:['Good move','#8bc34a'],inacc:['Inaccuracy','#f0b429'],mistake:['Mistake','#f0812a'],blunder:['Blunder','#e53935'],win:['Winning move!','#16b3a5']};
+const mvName=(b,m)=>`${NAME[b[m.f]&7]} ${sqName(m.f)} to ${sqName(m.t)}`;
+function analyse(prev,col){
+  const ms=gen(prev,col);order(prev,ms);deadline=0;
+  let res=rootSearch(prev,col,4,ms.slice(),true);
+  deadline=Date.now()+500;
+  try{res=rootSearch(prev,col,5,res.map(r=>r.m),true)}catch(e){if(e!==STOP)throw e}
+  deadline=0;return res;
+}
+function coachMove(prev,col,played){
+  if(cfg.coach===false)return;
+  $('coach').hidden=false;$('coachTag').textContent='...';$('coachTag').style.background='#ffffff30';$('coachTxt').textContent='Looking at your move...';
+  setTimeout(()=>{try{
+    if(played.x>=0&&(prev[played.x]&7)===5){showCoach('win','You took the Crown!');return}
+    const res=analyse(prev,col),same=r=>r.m.f===played.f&&r.m.t===played.t&&r.m.x===played.x;
+    const best=res[0].s,mine=res.find(same),ps=mine?mine.s:best,second=res.length>1?res[1].s:-WIN;
+    const top=same(res[0])?(res[1]||res[0]).m:res[0].m,loss=best-ps,alt=mvName(prev,res[0].m);
+    const val=VAL[prev[played.f]&7],gain=played.x>=0?VAL[prev[played.x]&7]:0;
+    const sac=val>=300&&val>gain+100&&gen(make(prev,played),1-col).some(r=>r.x===played.t);
+    let k,why;
+    if(best>WIN-500&&ps<WIN-500){k='blunder';why=`You had a winning attack: ${alt}.`}
+    else if(ps<-WIN+500&&best>-WIN+500){k='blunder';why=`That lets them take your Crown. ${alt} was safer.`}
+    else if(loss>350){k='blunder';why=`That loses a lot. Better was ${alt}.`}
+    else if(loss>150){k='mistake';why=`Better was ${alt}.`}
+    else if(loss>60){k='inacc';why=`Not bad, but ${alt} was stronger.`}
+    else if(ps>WIN-500){k=sac?'brilliant':'great';why=sac?'A sacrifice that leads to a forced win!':'You found a forced win!'}
+    else if(sac&&loss<=20&&ps>-200){k='brilliant';why=`You left your ${NAME[prev[played.f]&7]} to be taken, and it's still the strongest move here.`}
+    else if(loss<=15&&res.length>1&&second<best-150){k='great';why='The only really good move in this position. Well found!'}
+    else if(loss<=15){k='best';why='That was the best move.'}
+    else{k='good';why=`A solid move. ${mvName(prev,top)} was very slightly better.`}
+    showCoach(k,why);
+  }catch(e){$('coach').hidden=true}},40);
+}
+function showCoach(k,why){const [t,c]=CL[k];$('coach').hidden=false;$('coachTag').textContent=t;$('coachTag').style.background=c;$('coachTxt').textContent=why}
+
 /* ---------- drawing ---------- */
 function sym(t,ink){
   switch(t){
@@ -432,20 +476,20 @@ function start(){
   return b;
 }
 let st,thinking=false,aiTimer=0;
-let cfg={mode:'ai',side:0,level:2};
+let cfg={mode:'ai',side:0,level:2,coach:true};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('milo-game-cfg')||'{}'))}catch(e){}
 
 function newGame(){
   clearTimeout(aiTimer);thinking=false;
   profNote='';quitCheck();startRating();
-  st={b:start(),turn:0,hist:[],last:null,sel:-1,legal:[],over:null,log:[]};
+  st={b:start(),turn:0,hist:[],last:null,sel:-1,legal:[],over:null,log:[]};$('coach').hidden=true;
   flipped=cfg.mode==='net'?net.my===1:(cfg.mode==='ai'&&+cfg.side===1);
   render();maybeAI();
 }
 function humanTurn(){if(st.over||thinking)return false;if(cfg.mode==='2p')return true;if(cfg.mode==='net')return net.state==='playing'&&st.turn===net.my;return st.turn===+cfg.side}
 
 function doMove(m,remote){
-  const mover=st.turn;
+  const mover=st.turn,prevB=st.b;
   if(cfg.mode==='net'&&!remote)send({k:'move',f:m.f,t:m.t,x:m.x});
   const p=st.b[m.f],cap=m.x>=0?st.b[m.x]:0;
   st.hist.push({b:st.b,turn:st.turn,last:st.last,log:st.log.slice(),over:st.over});
@@ -456,6 +500,7 @@ function doMove(m,remote){
   st.turn=1-st.turn;
   if(!st.over&&!gen(st.b,st.turn).length)st.over={w:1-st.turn,why:`${COLN[st.turn]} has no legal moves`};
   afterMove(mover);
+  if(cfg.mode==='2p'||(cfg.mode==='ai'&&mover===+cfg.side)||(cfg.mode==='net'&&!remote))coachMove(prevB,mover,m);
   render();maybeAI();
 }
 function maybeAI(){
@@ -469,7 +514,7 @@ function undo(){
   let h=st.hist.pop();
   if(cfg.mode==='ai')while(h.turn!==+cfg.side&&st.hist.length)h=st.hist.pop();
   if(cfg.mode==='ai'&&h.turn!==+cfg.side){newGame();return}
-  Object.assign(st,{b:h.b,turn:h.turn,last:h.last,log:h.log,over:h.over,sel:-1,legal:[],hint:null});
+  Object.assign(st,{b:h.b,turn:h.turn,last:h.last,log:h.log,over:h.over,sel:-1,legal:[],hint:null});$('coach').hidden=true;
   render();
 }
 
@@ -541,6 +586,7 @@ $('hint').addEventListener('click',()=>{
   taint();setTimeout(()=>{st.hint=think(st.b,st.turn,4);st.sel=-1;st.legal=[];render();$('stext').textContent='Hint: try the move shown in green.'},30);
 });
 $('newg').addEventListener('click',newGame);
+$('coachOn').checked=cfg.coach!==false;$('coachOn').addEventListener('change',e=>{cfg.coach=e.target.checked;save();if(!cfg.coach)$('coach').hidden=true});
 
 /* rules cards */
 const CARDS=[
